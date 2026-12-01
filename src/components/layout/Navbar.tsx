@@ -267,7 +267,7 @@ export function Navbar() {
                   {/* <motion.div whileHover={{ scale: 1.04, y: -1 }} whileTap={{ scale: 0.97 }}> */}
                     <Link
                       href="/register"
-                      className="btn-shimmer px-4 py-2 bg-accent text-pure-white text-sm font-medium rounded-sm hover:bg-accent-hover transition-colors"
+                      className="btn-shimmer px-4 py-2 bg-accent text-pure-white text-sm hover:scale-105 font-medium rounded-sm hover:bg-accent-hover transition-colors"
                     >
                       Register
                     </Link>
