@@ -264,14 +264,14 @@ export function Navbar() {
                   <Link href="/login" className="hover:text-accent transition-colors text-sm font-medium">
                     Login
                   </Link>
-                  <motion.div whileHover={{ scale: 1.04, y: -1 }} whileTap={{ scale: 0.97 }}>
+                  {/* <motion.div whileHover={{ scale: 1.04, y: -1 }} whileTap={{ scale: 0.97 }}> */}
                     <Link
                       href="/register"
                       className="btn-shimmer px-4 py-2 bg-accent text-pure-white text-sm font-medium rounded-sm hover:bg-accent-hover transition-colors"
                     >
                       Register
                     </Link>
-                  </motion.div>
+                  {/* </motion.div> */}
                 </div>
               )}
             </div>
