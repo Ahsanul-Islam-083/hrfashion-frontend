@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CheckCircle, XCircle, Loader2, ExternalLink, Eye } from "lucide-react";
+import { CheckCircle, XCircle, Loader2, ExternalLink, Eye, ChevronDown, ChevronUp } from "lucide-react";
 import { getToken } from "@/lib/auth-client";
 import { fetchApplicationsAdmin, updateApplicationStatus, fetchInterviewsAdmin, fetchCareersAdmin, type Interview } from "@/lib/api";
 import { QUERY_KEYS } from "@/lib/queryKeys";
@@ -18,6 +18,9 @@ const INTERVIEW_STATUS_STYLES: Record<string, string> = {
   in_progress: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200",
   completed: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
 };
+
+type SortKey = "applicant" | "role" | "email" | "appliedAt" | "status" | "interview";
+type SortDirection = "asc" | "desc";
 
 function InterviewResultsModal({ interview, onClose }: { interview: Interview; onClose: () => void }) {
   return (
@@ -79,6 +82,8 @@ function InterviewResultsModal({ interview, onClose }: { interview: Interview; o
 export default function AdminApplicationsPage() {
   const qc = useQueryClient();
   const [statusFilter, setStatusFilter] = useState("");
+  const [sortKey, setSortKey] = useState<SortKey>("appliedAt");
+  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [viewingInterview, setViewingInterview] = useState<Interview | null>(null);
 
@@ -117,6 +122,42 @@ export default function AdminApplicationsPage() {
     (interviewsData?.interviews || []).map(i => [i.applicationId, i])
   );
 
+  const sortedApplications = [...(data?.applications || [])].sort((a, b) => {
+    const interviewRank = (interview?: Interview) => {
+      if (!interview) return 0;
+      return interview.status === "completed" ? 2 : 1;
+    };
+    const valueFor = (application: typeof a): string | number => {
+      switch (sortKey) {
+        case "applicant": return application.applicantName;
+        case "role": return jobMap.get(application.jobId) || application.jobId;
+        case "email": return application.email;
+        case "appliedAt": return new Date(application.appliedAt).getTime();
+        case "status": return application.status;
+        case "interview": {
+          const interview = interviewMap.get(application._id);
+          return interviewRank(interview) * 1000 + (interview?.score ?? 0);
+        }
+      }
+    };
+
+    const aValue = valueFor(a);
+    const bValue = valueFor(b);
+    const comparison = typeof aValue === "number" && typeof bValue === "number"
+      ? aValue - bValue
+      : String(aValue).localeCompare(String(bValue), undefined, { sensitivity: "base" });
+    return sortDirection === "asc" ? comparison : -comparison;
+  });
+
+  const toggleSort = (key: SortKey) => {
+    if (key === sortKey) {
+      setSortDirection(direction => direction === "asc" ? "desc" : "asc");
+      return;
+    }
+    setSortKey(key);
+    setSortDirection("asc");
+  };
+
   const statusMutation = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: string }) => {
       setPendingAction(id);
@@ -154,14 +195,37 @@ export default function AdminApplicationsPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="bg-card border-b border-card-border">
-                <tr>{["Applicant", "Role", "Email", "Applied On", "Status", "Resume", "Interview", "Actions"].map(h => <th key={h} className="px-5 py-3.5 font-medium uppercase tracking-widest text-xs text-muted">{h}</th>)}</tr>
+                <tr>
+                  {([
+                    ["Applicant", "applicant"],
+                    ["Role", "role"],
+                    ["Email", "email"],
+                    ["Applied On", "appliedAt"],
+                    ["Status", "status"],
+                  ] as const).map(([label, key]) => (
+                    <th key={key} aria-sort={sortKey === key ? (sortDirection === "asc" ? "ascending" : "descending") : "none"} className="px-5 py-3.5 font-medium uppercase tracking-widest text-xs text-muted">
+                      <button type="button" onClick={() => toggleSort(key)} className="flex items-center gap-1 hover:text-foreground transition-colors">
+                        {label}
+                        {sortKey === key && (sortDirection === "asc" ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />)}
+                      </button>
+                    </th>
+                  ))}
+                  <th className="px-5 py-3.5 font-medium uppercase tracking-widest text-xs text-muted">Resume</th>
+                  <th aria-sort={sortKey === "interview" ? (sortDirection === "asc" ? "ascending" : "descending") : "none"} className="px-5 py-3.5 font-medium uppercase tracking-widest text-xs text-muted">
+                    <button type="button" onClick={() => toggleSort("interview")} className="flex items-center gap-1 hover:text-foreground transition-colors">
+                      Interview
+                      {sortKey === "interview" && (sortDirection === "asc" ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />)}
+                    </button>
+                  </th>
+                  <th className="px-5 py-3.5 font-medium uppercase tracking-widest text-xs text-muted">Actions</th>
+                </tr>
               </thead>
               <tbody className="divide-y divide-card-border">
                 {isLoading ? (
                   <tr><td colSpan={8} className="px-5 py-10 text-center text-muted">Loading...</td></tr>
-                ) : data?.applications.length === 0 ? (
+                ) : sortedApplications.length === 0 ? (
                   <tr><td colSpan={8} className="px-5 py-16 text-center text-muted">No applications found.</td></tr>
-                ) : data?.applications.map(app => {
+                ) : sortedApplications.map(app => {
                   const iv = interviewMap.get(app._id);
                   return (
                     <tr key={app._id} className="hover:bg-foreground/5 transition-colors">
