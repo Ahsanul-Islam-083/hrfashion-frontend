@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { X, Loader2, ChevronRight, CheckCircle, Award, Clock } from "lucide-react";
 import { getToken } from "@/lib/auth-client";
-import { generateInterview, submitInterview, type Interview } from "@/lib/api";
+import { generateInterview, recordInterviewSecurityEvent, submitInterview, type Interview, type InterviewSecurityEventType } from "@/lib/api";
 import { QUERY_KEYS } from "@/lib/queryKeys";
 
 interface InterviewModalProps {
@@ -16,7 +16,7 @@ interface InterviewModalProps {
   onClose: () => void;
 }
 
-type Screen = "loading" | "questions" | "results";
+type Screen = "loading" | "notice" | "questions" | "results";
 
 const DEFAULT_TIME_LIMIT_MINS = 10;
 const rawEnvLimit = process.env.NEXT_PUBLIC_INTERVIEW_TIME_LIMIT_MINS;
@@ -30,14 +30,19 @@ export function InterviewModal({ applicationId, jobTitle, initialInterview, read
   const [currentQ, setCurrentQ] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [screen, setScreen] = useState<Screen>(
-    initialInterview?.status === "completed" ? "results" : initialInterview ? "questions" : "loading"
+    initialInterview?.status === "completed" ? "results" : initialInterview ? "notice" : "loading"
   );
 
   const [timeLeft, setTimeLeft] = useState(TOTAL_SECONDS);
+  const [detectedAttempts, setDetectedAttempts] = useState(0);
   const startTimeRef = useRef<number | null>(null);
   const answersRef = useRef(answers);
-  answersRef.current = answers;
   const hasAutoSubmittedRef = useRef(false);
+  const lastEventRef = useRef<Partial<Record<InterviewSecurityEventType, number>>>({});
+
+  useEffect(() => {
+    answersRef.current = answers;
+  }, [answers]);
 
   const generateMutation = useMutation({
     mutationFn: async () => {
@@ -50,14 +55,61 @@ export function InterviewModal({ applicationId, jobTitle, initialInterview, read
       if (data.status === "completed") {
         setScreen("results");
       } else {
-        setScreen("questions");
+        setScreen("notice");
       }
     },
-    onError: (e: any) => {
-      toast.error(e.message || "Failed to generate interview");
+    onError: (e: unknown) => {
+      toast.error(e instanceof Error ? e.message : "Failed to generate interview");
       onClose();
     },
   });
+
+  // Browser events are supplementary signals, not proof of a screenshot.
+  useEffect(() => {
+    if (screen !== "questions" || readOnly || !interview?._id) return;
+
+    const recordActivity = (eventType: InterviewSecurityEventType, showWarning = false) => {
+      const now = Date.now();
+      if (now - (lastEventRef.current[eventType] || 0) < 5000) return;
+      lastEventRef.current[eventType] = now;
+
+      if (showWarning) {
+        setDetectedAttempts(count => count + 1);
+        toast.warning("Capturing interview content is discouraged. This shortcut was detected.");
+      }
+
+      void (async () => {
+        try {
+          const token = await getToken();
+          if (token) await recordInterviewSecurityEvent(interview._id, eventType, token);
+        } catch {
+          // Monitoring is best-effort and must not interrupt an interview.
+        }
+      })();
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const isPrintScreen = event.key === "PrintScreen";
+      const isMacScreenshot = event.metaKey && event.shiftKey && ["3", "4", "5"].includes(event.key);
+      if (!isPrintScreen && !isMacScreenshot) return;
+
+      event.preventDefault();
+      recordActivity("screenshot_shortcut", true);
+    };
+    const handleBlur = () => recordActivity("window_blur");
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") recordActivity("visibility_hidden");
+    };
+
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("blur", handleBlur);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("blur", handleBlur);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [screen, readOnly, interview?._id]);
 
   const submitMutation = useMutation({
     mutationFn: async () => {
@@ -76,8 +128,8 @@ export function InterviewModal({ applicationId, jobTitle, initialInterview, read
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.applications() });
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.interviews() });
     },
-    onError: (e: any) => {
-      toast.error(e.message || "Failed to submit interview");
+    onError: (e: unknown) => {
+      toast.error(e instanceof Error ? e.message : "Failed to submit interview");
       hasAutoSubmittedRef.current = false;
     },
   });
@@ -141,7 +193,7 @@ export function InterviewModal({ applicationId, jobTitle, initialInterview, read
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm select-none" role="dialog" aria-modal="true" onContextMenu={event => event.preventDefault()}>
       <div className="bg-background w-full max-w-2xl rounded-sm border border-card-border shadow-2xl flex flex-col max-h-[90vh]">
         
         {/* Header */}
@@ -184,6 +236,22 @@ export function InterviewModal({ applicationId, jobTitle, initialInterview, read
             </div>
           )}
 
+          {screen === "notice" && (
+            <div className="max-w-lg mx-auto py-12 space-y-6 text-center">
+              <div className="w-14 h-14 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto border border-amber-500/30">
+                <Award className="w-7 h-7" />
+              </div>
+              <div className="space-y-3">
+                <h3 className="text-xl font-serif">Confidential interview</h3>
+                <p className="text-sm text-muted leading-relaxed">Interview questions are confidential. Capturing, copying, or distributing interview content is discouraged.</p>
+                <p className="text-xs text-muted leading-relaxed">We use best-effort shortcut and browser activity monitoring. This cannot detect or prevent every screenshot or screen recording method.</p>
+              </div>
+              <button type="button" onClick={() => setScreen("questions")} className="px-7 py-2.5 bg-foreground text-background text-sm font-medium rounded-sm hover:opacity-90 transition-opacity cursor-pointer">
+                Start Interview
+              </button>
+            </div>
+          )}
+
           {/* Questions screen */}
           {screen === "questions" && currentQuestion && (
             <div className="space-y-6">
@@ -214,8 +282,14 @@ export function InterviewModal({ applicationId, jobTitle, initialInterview, read
 
               {/* Question */}
               <div className="p-5 bg-card rounded-sm border border-card-border">
-                <p className="text-base font-medium leading-relaxed">{currentQuestion.question}</p>
+                <p className="text-base font-medium leading-relaxed select-none">{currentQuestion.question}</p>
               </div>
+
+              {detectedAttempts >= 2 && (
+                <div className="p-3 border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs rounded-sm" role="status">
+                  Please keep interview content confidential. Detected shortcut activity is recorded for review and does not automatically affect your application.
+                </div>
+              )}
 
               {/* Answer */}
               <div className="space-y-1">
@@ -232,7 +306,7 @@ export function InterviewModal({ applicationId, jobTitle, initialInterview, read
                   value={answers[currentQuestion.id] || ""}
                   onChange={e => setAnswers(prev => ({ ...prev, [currentQuestion.id]: e.target.value }))}
                   placeholder="Type your answer here..."
-                  className="w-full px-4 py-3 bg-card border border-card-border rounded-sm text-sm focus:outline-none focus:border-foreground resize-none"
+                  className="w-full px-4 py-3 bg-card border border-card-border rounded-sm text-sm focus:outline-none focus:border-foreground resize-none select-text"
                 />
               </div>
 
@@ -304,6 +378,12 @@ export function InterviewModal({ applicationId, jobTitle, initialInterview, read
         </div>
 
         {/* Footer */}
+        {screen === "notice" && (
+          <div className="p-6 border-t border-card-border bg-card flex justify-end flex-shrink-0">
+            <button onClick={onClose} className="px-6 py-2.5 border border-card-border text-sm font-medium rounded-sm hover:bg-foreground/5 transition-colors cursor-pointer">Cancel</button>
+          </div>
+        )}
+
         {screen === "questions" && (
           <div className="p-6 border-t border-card-border bg-card flex justify-between items-center flex-shrink-0">
             <button

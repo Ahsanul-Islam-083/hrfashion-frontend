@@ -441,11 +441,21 @@ export interface Interview {
   status: "pending" | "in_progress" | "completed";
   score: number | null;
   feedback: string | null;
+  securityEvents?: InterviewSecurityEvent[];
   createdAt: string;
   completedAt?: string;
   jobTitle?: string;
   applicantName?: string;
   email?: string;
+}
+
+export type InterviewSecurityEventType = "screenshot_shortcut" | "window_blur" | "visibility_hidden";
+
+export interface InterviewSecurityEvent {
+  type: InterviewSecurityEventType;
+  firstDetectedAt: string;
+  lastDetectedAt: string;
+  attemptCount: number;
 }
 
 export const generateInterview = async (applicationId: string, token: string): Promise<Interview> => {
@@ -472,6 +482,22 @@ export const submitInterview = async (
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.error || "Failed to submit interview");
+  }
+  return res.json();
+};
+
+export const recordInterviewSecurityEvent = async (
+  interviewId: string,
+  eventType: InterviewSecurityEventType,
+  token: string
+): Promise<{ recorded: boolean }> => {
+  const res = await authFetch(`${API_URL}/api/interviews/${interviewId}/security-events`, token, {
+    method: "POST",
+    body: JSON.stringify({ eventType }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || "Failed to record interview activity");
   }
   return res.json();
 };

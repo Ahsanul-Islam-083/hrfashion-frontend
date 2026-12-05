@@ -23,6 +23,14 @@ type SortKey = "applicant" | "role" | "email" | "appliedAt" | "status" | "interv
 type SortDirection = "asc" | "desc";
 
 function InterviewResultsModal({ interview, onClose }: { interview: Interview; onClose: () => void }) {
+  const securityEvents = interview.securityEvents || [];
+  const screenshotAttempts = securityEvents.find(event => event.type === "screenshot_shortcut")?.attemptCount || 0;
+  const signalLabels: Record<string, string> = {
+    screenshot_shortcut: "Screenshot shortcut",
+    window_blur: "Window focus lost",
+    visibility_hidden: "Interview tab hidden",
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog">
       <div className="bg-background w-full max-w-2xl rounded-sm border border-card-border shadow-2xl flex flex-col max-h-[90vh]">
@@ -69,6 +77,28 @@ function InterviewResultsModal({ interview, onClose }: { interview: Interview; o
                 </div>
               );
             })}
+          </div>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-xs uppercase tracking-widest text-muted font-medium">Interview activity</p>
+              <span className="text-xs text-muted">Detected screenshot shortcuts: {screenshotAttempts}</span>
+            </div>
+            <p className="text-xs text-muted">These are best-effort browser signals only and are not proof of a screenshot or grounds for an automatic penalty.</p>
+            {securityEvents.length === 0 ? (
+              <p className="text-sm text-muted italic">No activity signals recorded.</p>
+            ) : (
+              <div className="divide-y divide-card-border border border-card-border rounded-sm">
+                {securityEvents.map(event => (
+                  <div key={event.type} className="p-3 flex justify-between gap-4 text-sm">
+                    <div>
+                      <p className="font-medium">{signalLabels[event.type] || event.type}</p>
+                      <p className="text-xs text-muted mt-1">Last detected: {new Date(event.lastDetectedAt).toLocaleString()}</p>
+                    </div>
+                    <span className="text-xs text-muted whitespace-nowrap">{event.attemptCount} {event.attemptCount === 1 ? "event" : "events"}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
         <div className="p-6 border-t border-card-border bg-card flex justify-end">
@@ -172,7 +202,7 @@ export default function AdminApplicationsPage() {
       qc.invalidateQueries({ queryKey: QUERY_KEYS.applications() });
       setPendingAction(null);
     },
-    onError: (e: any) => { toast.error(e.message); setPendingAction(null); },
+    onError: (e: unknown) => { toast.error(e instanceof Error ? e.message : "Failed to update application"); setPendingAction(null); },
   });
 
   return (
