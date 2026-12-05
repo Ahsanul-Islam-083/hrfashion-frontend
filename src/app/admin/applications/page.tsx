@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CheckCircle, XCircle, Loader2, ExternalLink, Eye } from "lucide-react";
+import { CheckCircle, XCircle, Loader2, ExternalLink, Eye, ChevronDown, ChevronUp } from "lucide-react";
 import { getToken } from "@/lib/auth-client";
 import { fetchApplicationsAdmin, updateApplicationStatus, fetchInterviewsAdmin, fetchCareersAdmin, type Interview } from "@/lib/api";
 import { QUERY_KEYS } from "@/lib/queryKeys";
@@ -19,7 +19,18 @@ const INTERVIEW_STATUS_STYLES: Record<string, string> = {
   completed: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
 };
 
+type SortKey = "applicant" | "role" | "email" | "appliedAt" | "status" | "interview";
+type SortDirection = "asc" | "desc";
+
 function InterviewResultsModal({ interview, onClose }: { interview: Interview; onClose: () => void }) {
+  const securityEvents = interview.securityEvents || [];
+  const screenshotAttempts = securityEvents.find(event => event.type === "screenshot_shortcut")?.attemptCount || 0;
+  const signalLabels: Record<string, string> = {
+    screenshot_shortcut: "Screenshot shortcut",
+    window_blur: "Window focus lost",
+    visibility_hidden: "Interview tab hidden",
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" role="dialog">
       <div className="bg-background w-full max-w-2xl rounded-sm border border-card-border shadow-2xl flex flex-col max-h-[90vh]">
@@ -67,6 +78,28 @@ function InterviewResultsModal({ interview, onClose }: { interview: Interview; o
               );
             })}
           </div>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-xs uppercase tracking-widest text-muted font-medium">Interview activity</p>
+              <span className="text-xs text-muted">Detected screenshot shortcuts: {screenshotAttempts}</span>
+            </div>
+            <p className="text-xs text-muted">These are best-effort browser signals only and are not proof of a screenshot or grounds for an automatic penalty.</p>
+            {securityEvents.length === 0 ? (
+              <p className="text-sm text-muted italic">No activity signals recorded.</p>
+            ) : (
+              <div className="divide-y divide-card-border border border-card-border rounded-sm">
+                {securityEvents.map(event => (
+                  <div key={event.type} className="p-3 flex justify-between gap-4 text-sm">
+                    <div>
+                      <p className="font-medium">{signalLabels[event.type] || event.type}</p>
+                      <p className="text-xs text-muted mt-1">Last detected: {new Date(event.lastDetectedAt).toLocaleString()}</p>
+                    </div>
+                    <span className="text-xs text-muted whitespace-nowrap">{event.attemptCount} {event.attemptCount === 1 ? "event" : "events"}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
         <div className="p-6 border-t border-card-border bg-card flex justify-end">
           <button onClick={onClose} className="px-6 py-2.5 bg-foreground text-background text-sm font-medium rounded-sm hover:opacity-90 transition-opacity">Close</button>
@@ -79,6 +112,8 @@ function InterviewResultsModal({ interview, onClose }: { interview: Interview; o
 export default function AdminApplicationsPage() {
   const qc = useQueryClient();
   const [statusFilter, setStatusFilter] = useState("");
+  const [sortKey, setSortKey] = useState<SortKey>("appliedAt");
+  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [viewingInterview, setViewingInterview] = useState<Interview | null>(null);
 
@@ -117,6 +152,42 @@ export default function AdminApplicationsPage() {
     (interviewsData?.interviews || []).map(i => [i.applicationId, i])
   );
 
+  const sortedApplications = [...(data?.applications || [])].sort((a, b) => {
+    const interviewRank = (interview?: Interview) => {
+      if (!interview) return 0;
+      return interview.status === "completed" ? 2 : 1;
+    };
+    const valueFor = (application: typeof a): string | number => {
+      switch (sortKey) {
+        case "applicant": return application.applicantName;
+        case "role": return jobMap.get(application.jobId) || application.jobId;
+        case "email": return application.email;
+        case "appliedAt": return new Date(application.appliedAt).getTime();
+        case "status": return application.status;
+        case "interview": {
+          const interview = interviewMap.get(application._id);
+          return interviewRank(interview) * 1000 + (interview?.score ?? 0);
+        }
+      }
+    };
+
+    const aValue = valueFor(a);
+    const bValue = valueFor(b);
+    const comparison = typeof aValue === "number" && typeof bValue === "number"
+      ? aValue - bValue
+      : String(aValue).localeCompare(String(bValue), undefined, { sensitivity: "base" });
+    return sortDirection === "asc" ? comparison : -comparison;
+  });
+
+  const toggleSort = (key: SortKey) => {
+    if (key === sortKey) {
+      setSortDirection(direction => direction === "asc" ? "desc" : "asc");
+      return;
+    }
+    setSortKey(key);
+    setSortDirection("asc");
+  };
+
   const statusMutation = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: string }) => {
       setPendingAction(id);
@@ -131,7 +202,7 @@ export default function AdminApplicationsPage() {
       qc.invalidateQueries({ queryKey: QUERY_KEYS.applications() });
       setPendingAction(null);
     },
-    onError: (e: any) => { toast.error(e.message); setPendingAction(null); },
+    onError: (e: unknown) => { toast.error(e instanceof Error ? e.message : "Failed to update application"); setPendingAction(null); },
   });
 
   return (
@@ -154,14 +225,37 @@ export default function AdminApplicationsPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="bg-card border-b border-card-border">
-                <tr>{["Applicant", "Role", "Email", "Applied On", "Status", "Resume", "Interview", "Actions"].map(h => <th key={h} className="px-5 py-3.5 font-medium uppercase tracking-widest text-xs text-muted">{h}</th>)}</tr>
+                <tr>
+                  {([
+                    ["Applicant", "applicant"],
+                    ["Role", "role"],
+                    ["Email", "email"],
+                    ["Applied On", "appliedAt"],
+                    ["Status", "status"],
+                  ] as const).map(([label, key]) => (
+                    <th key={key} aria-sort={sortKey === key ? (sortDirection === "asc" ? "ascending" : "descending") : "none"} className="px-5 py-3.5 font-medium uppercase tracking-widest text-xs text-muted">
+                      <button type="button" onClick={() => toggleSort(key)} className="flex items-center gap-1 hover:text-foreground transition-colors">
+                        {label}
+                        {sortKey === key && (sortDirection === "asc" ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />)}
+                      </button>
+                    </th>
+                  ))}
+                  <th className="px-5 py-3.5 font-medium uppercase tracking-widest text-xs text-muted">Resume</th>
+                  <th aria-sort={sortKey === "interview" ? (sortDirection === "asc" ? "ascending" : "descending") : "none"} className="px-5 py-3.5 font-medium uppercase tracking-widest text-xs text-muted">
+                    <button type="button" onClick={() => toggleSort("interview")} className="flex items-center gap-1 hover:text-foreground transition-colors">
+                      Interview
+                      {sortKey === "interview" && (sortDirection === "asc" ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />)}
+                    </button>
+                  </th>
+                  <th className="px-5 py-3.5 font-medium uppercase tracking-widest text-xs text-muted">Actions</th>
+                </tr>
               </thead>
               <tbody className="divide-y divide-card-border">
                 {isLoading ? (
                   <tr><td colSpan={8} className="px-5 py-10 text-center text-muted">Loading...</td></tr>
-                ) : data?.applications.length === 0 ? (
+                ) : sortedApplications.length === 0 ? (
                   <tr><td colSpan={8} className="px-5 py-16 text-center text-muted">No applications found.</td></tr>
-                ) : data?.applications.map(app => {
+                ) : sortedApplications.map(app => {
                   const iv = interviewMap.get(app._id);
                   return (
                     <tr key={app._id} className="hover:bg-foreground/5 transition-colors">

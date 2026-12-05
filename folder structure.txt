@@ -1,0 +1,149 @@
+HR Fashion/
+│
+├── README.md
+├── AGENTS.md
+├── folder structure.txt
+├── cmd.txt
+│
+├── hrfashion-frontend/                          # Next.js 16 App Router + Better Auth
+│   ├── AGENTS.md
+│   ├── CLAUDE.md
+│   ├── README.md
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── next.config.ts
+│   ├── next-env.d.ts
+│   ├── tsconfig.json
+│   ├── eslint.config.mjs
+│   ├── postcss.config.mjs
+│   │
+│   ├── public/
+│   │   ├── hero1.jpg … hero5.jpg
+│   │   ├── file.svg
+│   │   ├── globe.svg
+│   │   ├── next.svg
+│   │   ├── vercel.svg
+│   │   └── window.svg
+│   │
+│   ├── scripts/
+│   │   ├── seed-admin.ts
+│   │   ├── seed-demo-data.ts
+│   │   ├── seed-products.ts
+│   │   └── clear-jwks.ts
+│   │
+│   └── src/
+│       ├── proxy.ts                             # Guards /dashboard/* and /admin/*
+│       │
+│       ├── lib/
+│       │   ├── api.ts                           # Typed REST client (backend contract)
+│       │   ├── auth.ts                          # Better Auth server (Mongo + JWT)
+│       │   ├── auth-client.ts                   # Client SDK + getToken()
+│       │   ├── mongodb.ts                       # Mongo client for Better Auth
+│       │   ├── queryKeys.ts                     # TanStack Query keys
+│       │   └── upload.ts                        # Cloudinary → ImgBB fallback
+│       │
+│       ├── components/
+│       │   ├── providers.tsx                    # React Query + next-themes
+│       │   ├── cards/
+│       │   │   ├── JobCard.tsx
+│       │   │   └── ProductCard.tsx
+│       │   ├── careers/
+│       │   │   └── JobDetailsClient.tsx
+│       │   ├── home/
+│       │   │   ├── Hero.tsx
+│       │   │   ├── FeaturedCollections.tsx
+│       │   │   ├── Categories.tsx
+│       │   │   ├── Services.tsx
+│       │   │   ├── AIAssistantTeaser.tsx
+│       │   │   ├── Statistics.tsx
+│       │   │   ├── Testimonials.tsx
+│       │   │   ├── CallToAction.tsx
+│       │   │   └── Newsletter.tsx
+│       │   ├── interview/
+│       │   │   └── InterviewModal.tsx
+│       │   ├── layout/
+│       │   │   ├── Navbar.tsx
+│       │   │   ├── Footer.tsx
+│       │   │   └── ConditionalFooter.tsx
+│       │   ├── modals/
+│       │   │   └── ApplyModal.tsx
+│       │   ├── product/
+│       │   │   ├── ProductDetailsClient.tsx
+│       │   │   ├── ProductReviews.tsx
+│       │   │   └── RecommendationsSection.tsx
+│       │   ├── skeletons/
+│       │   │   ├── JobCardSkeleton.tsx
+│       │   │   └── ProductCardSkeleton.tsx
+│       │   └── ui/
+│       │       └── PageMotion.tsx
+│       │
+│       └── app/
+│           ├── layout.tsx
+│           ├── page.tsx                         # Homepage
+│           ├── globals.css
+│           ├── favicon.ico
+│           ├── about/page.tsx
+│           ├── collections/
+│           │   ├── page.tsx
+│           │   └── [id]/page.tsx
+│           ├── careers/
+│           │   ├── page.tsx
+│           │   └── [id]/page.tsx
+│           ├── contact/page.tsx
+│           ├── wishlist/page.tsx
+│           ├── login/page.tsx
+│           ├── register/page.tsx
+│           ├── privacy/page.tsx
+│           ├── terms/page.tsx
+│           ├── api/auth/[...all]/route.ts       # Better Auth catch-all (JWKS, session)
+│           ├── dashboard/
+│           │   ├── layout.tsx
+│           │   ├── page.tsx
+│           │   ├── applications/page.tsx
+│           │   ├── interviews/page.tsx
+│           │   ├── wishlist/page.tsx
+│           │   ├── ai-assistant/page.tsx
+│           │   └── settings/page.tsx
+│           └── admin/
+│               ├── layout.tsx
+│               ├── page.tsx                     # Analytics overview
+│               ├── products/page.tsx
+│               ├── careers/page.tsx
+│               ├── applications/page.tsx
+│               ├── services/page.tsx
+│               ├── team/page.tsx
+│               └── users/page.tsx
+│
+└── hrfashion-backend/                           # Express 5 REST API
+    ├── AGENTS.md
+    ├── README.md
+    ├── package.json
+    ├── package-lock.json
+    ├── tsconfig.json
+    ├── vercel.json
+    ├── dropIndex.mjs
+    │
+    ├── prisma/
+    │   └── schema.prisma                        # MongoDB map (docs / typed access; runtime uses native driver)
+    │
+    └── src/
+        ├── index.ts                             # All HTTP routes
+        ├── db.ts                                # MongoClient singleton
+        ├── middleware/
+        │   └── auth.ts                          # requireAuth (JWKS) + requireAdmin
+        ├── models/
+        │   └── collections.ts                   # Typed collection getters
+        ├── types/
+        │   └── index.ts                         # Product, Job, Application, Interview, …
+        └── utils/
+            ├── ai.ts                            # Groq client + searchProducts / searchJobs / getServices
+            ├── pdf.ts                           # Resume text via unpdf
+            └── indexes.ts                       # Idempotent Mongo indexes on startup
+
+Notes
+-----
+- Two independent apps (each has its own git repo, package.json, and lockfile).
+- node_modules/, .next/, and local .env files exist at runtime but are omitted here.
+- Backend also commits compiled .js / .d.ts / .map next to each .ts file (tsc with no separate outDir).
+- Shared MongoDB Atlas database: Better Auth owns `user` (plus session/account/verification/jwks);
+  the Express API owns products, jobs, applications, wishlist, reviews, services, team, interviews, chat_messages.

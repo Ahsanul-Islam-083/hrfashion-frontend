@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { uploadImage } from "@/lib/upload";
+
+import { useState, useRef, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Pencil, Trash2, Plus, X, Loader2, Upload, ImageIcon } from "lucide-react";
+import { Pencil, Trash2, Plus, X, Loader2, Upload, ImageIcon, Search } from "lucide-react";
 import { getToken } from "@/lib/auth-client";
 import { fetchProducts, createProduct, updateProduct, deleteProduct, type Product } from "@/lib/api";
 import { QUERY_KEYS } from "@/lib/queryKeys";
@@ -24,11 +26,35 @@ export default function AdminProductsPage() {
   const [sizesRaw, setSizesRaw] = useState("");
   const [colorsRaw, setColorsRaw] = useState("");
   const [isUploading, setIsUploading] = useState(false);
+  const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [sortBy, setSortBy] = useState("createdAt");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+
+  const productParams = useMemo(() => {
+    const params = new URLSearchParams({ limit: "200", sortBy, sortOrder });
+    if (search.trim()) params.set("search", search.trim());
+    if (categoryFilter) params.set("category", categoryFilter);
+    return params.toString();
+  }, [categoryFilter, search, sortBy, sortOrder]);
 
   const { data, isLoading } = useQuery({
-    queryKey: QUERY_KEYS.admin.products(),
-    queryFn: () => fetchProducts("limit=200"),
+    queryKey: QUERY_KEYS.admin.products(productParams),
+    queryFn: () => fetchProducts(productParams),
   });
+
+  // Keep filter choices available even after the product list has been narrowed.
+  const { data: catalog } = useQuery({
+    queryKey: QUERY_KEYS.products("limit=200"),
+    queryFn: () => fetchProducts("limit=200"),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const categoryOptions = useMemo(() => {
+    const set = new Set((catalog?.products ?? []).map((prod) => prod.category).filter(Boolean));
+    if (modal.product.category) set.add(modal.product.category);
+    return [...set].sort();
+  }, [catalog, modal.product.category]);
 
   const withToken = async (fn: (t: string) => Promise<any>) => {
     const token = await getToken();
@@ -46,19 +72,7 @@ export default function AdminProductsPage() {
     setIsUploading(true);
     const uploadToast = toast.loading("Uploading images...");
     try {
-      const API_KEY = process.env.NEXT_PUBLIC_IMAGE_UPLOAD_API;
-      const uploadPromises = Array.from(files).map(async (file) => {
-        if (file.size > 5 * 1024 * 1024) throw new Error(`${file.name} exceeds the 5MB limit.`);
-        const formData = new FormData();
-        formData.append("image", file);
-        const res = await fetch(`https://api.imgbb.com/1/upload?key=${API_KEY}`, {
-          method: "POST",
-          body: formData,
-        });
-        const data = await res.json();
-        if (!data.success) throw new Error(`Failed to upload ${file.name}`);
-        return data.data.url as string;
-      });
+      const uploadPromises = Array.from(files).map((file) => uploadImage(file));
       const uploaded = await Promise.all(uploadPromises);
       setImageUrls((prev) => [...prev, ...uploaded]);
     } catch (err) {
@@ -114,14 +128,42 @@ export default function AdminProductsPage() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row justify-between sm:items-end gap-4">
         <div>
           <h1 className="text-3xl font-serif mb-1">Products</h1>
           <p className="text-muted text-sm">{data?.total ?? 0} total products</p>
         </div>
-        <button onClick={() => openModal()} className="flex items-center gap-2 px-5 py-2.5 bg-foreground text-background text-sm font-medium uppercase tracking-widest rounded-sm hover:opacity-90 transition-opacity">
-          <Plus className="w-4 h-4" /> Add Product
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 w-4 h-4 -translate-y-1/2 text-muted pointer-events-none" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search products..."
+              aria-label="Search products"
+              className="w-48 pl-9 pr-3 py-2.5 bg-card border border-card-border rounded-sm text-sm focus:outline-none focus:border-foreground"
+            />
+          </div>
+          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="px-3 py-2.5 bg-card border border-card-border rounded-sm text-sm focus:outline-none focus:border-foreground">
+            <option value="">All Categories</option>
+            {categoryOptions.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
+          </select>
+          <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="px-3 py-2.5 bg-card border border-card-border rounded-sm text-sm focus:outline-none focus:border-foreground">
+            <option value="createdAt">Sort by: Date</option>
+            <option value="title">Sort by: Title</option>
+            <option value="price">Sort by: Price</option>
+            <option value="stock">Sort by: Stock</option>
+            <option value="rating">Sort by: Rating</option>
+          </select>
+          <select value={sortOrder} onChange={(e) => setSortOrder(e.target.value as "asc" | "desc")} className="px-3 py-2.5 bg-card border border-card-border rounded-sm text-sm focus:outline-none focus:border-foreground">
+            <option value="asc">Ascending</option>
+            <option value="desc">Descending</option>
+          </select>
+          <button onClick={() => openModal()} className="flex items-center gap-2 px-5 py-2.5 bg-foreground text-background text-sm font-medium uppercase tracking-widest rounded-sm hover:opacity-90 transition-opacity">
+            <Plus className="w-4 h-4" /> Add Product
+          </button>
+        </div>
       </div>
 
       <div className="bg-background rounded-sm border border-card-border overflow-hidden">
@@ -175,10 +217,9 @@ export default function AdminProductsPage() {
                 <label className="text-xs uppercase tracking-widest font-medium text-muted">Category</label>
                 <select value={p.category || ""} onChange={(e) => setField("category", e.target.value)} className="w-full px-4 py-2.5 bg-card border border-card-border rounded-sm text-sm focus:outline-none focus:border-foreground">
                   <option value="" disabled>Select category...</option>
-                  <option value="Women's Clothing">Women's Clothing</option>
-                  <option value="Men's Clothing">Men's Clothing</option>
-                  <option value="Accessories">Accessories</option>
-                  <option value="New Arrivals">New Arrivals</option>
+                  {categoryOptions.map((cat) => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
                 </select>
               </div>
 

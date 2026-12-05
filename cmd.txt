@@ -1,0 +1,1 @@
+npx tsx scripts/seed-demo-data.ts
