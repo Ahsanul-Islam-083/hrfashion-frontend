@@ -32,6 +32,8 @@ export interface Job {
   type: string;
   description: string;
   requirements: string[];
+  ageMin?: number;
+  ageMax?: number;
   status: string;
   postedBy: string;
   createdAt: string;
@@ -52,6 +54,7 @@ export interface Application {
   applicantName: string;
   email: string;
   phone: string;
+  applicantAge?: number;
   resumeUrl: string;
   coverLetter?: string;
   status: "pending" | "accepted" | "rejected";
@@ -283,7 +286,7 @@ export const deleteUser = async (id: string, token: string): Promise<void> => {
 };
 
 export const submitApplication = async (
-  data: { jobId: string; applicantName: string; email: string; phone: string; resumeUrl: string; coverLetter?: string },
+  data: { jobId: string; applicantName: string; email: string; phone: string; applicantAge: number; resumeUrl: string; coverLetter?: string },
   token?: string
 ): Promise<Application> => {
   const headers: Record<string, string> = { "Content-Type": "application/json" };

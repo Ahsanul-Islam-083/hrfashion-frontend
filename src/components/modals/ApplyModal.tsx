@@ -14,12 +14,14 @@ interface ApplyModalProps {
   jobTitle: string;
   isOpen: boolean;
   onClose: () => void;
+  ageMin?: number;
+  ageMax?: number;
 }
 
 const ACCEPTED_TYPES = ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
 const MAX_SIZE_BYTES = 5 * 1024 * 1024;
 
-export function ApplyModal({ jobId, jobTitle, isOpen, onClose }: ApplyModalProps) {
+export function ApplyModal({ jobId, jobTitle, isOpen, onClose, ageMin, ageMax }: ApplyModalProps) {
   const { data: session } = useSession();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -29,6 +31,7 @@ export function ApplyModal({ jobId, jobTitle, isOpen, onClose }: ApplyModalProps
     applicantName: "",
     email: "",
     phone: "",
+    applicantAge: "",
     resumeUrl: "",
     coverLetter: ""
   });
@@ -97,7 +100,7 @@ export function ApplyModal({ jobId, jobTitle, isOpen, onClose }: ApplyModalProps
   const applyMutation = useMutation({
     mutationFn: async (data: typeof formData) => {
       const token = await getToken();
-      return submitApplication({ jobId, ...data }, token ?? undefined);
+      return submitApplication({ jobId, ...data, applicantAge: Number(data.applicantAge) }, token ?? undefined);
     },
     onSuccess: (data) => {
       toast.success("Application submitted successfully!");
@@ -115,6 +118,12 @@ export function ApplyModal({ jobId, jobTitle, isOpen, onClose }: ApplyModalProps
     e.preventDefault();
     if (!formData.resumeUrl) {
       toast.error("Please upload your resume before submitting.");
+      return;
+    }
+    const age = Number(formData.applicantAge);
+    if (!Number.isInteger(age) || age < 14 || age > 100) { toast.error("Please enter a valid age."); return; }
+    if (typeof ageMin === "number" && typeof ageMax === "number" && (age < ageMin || age > ageMax)) {
+      toast.error(`This role is open to applicants aged ${ageMin} to ${ageMax}.`);
       return;
     }
     applyMutation.mutate(formData);
@@ -204,6 +213,23 @@ export function ApplyModal({ jobId, jobTitle, isOpen, onClose }: ApplyModalProps
                       className="w-full px-4 py-3 bg-card border border-card-border rounded-sm text-sm focus:outline-none focus:border-foreground"
                     />
                   </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs uppercase tracking-widest font-medium">Age *</label>
+                  <input
+                    required
+                    type="number"
+                    inputMode="numeric"
+                    min={14}
+                    max={100}
+                    value={formData.applicantAge}
+                    onChange={e => setFormData({ ...formData, applicantAge: e.target.value })}
+                    className="w-full px-4 py-3 bg-card border border-card-border rounded-sm text-sm focus:outline-none focus:border-foreground"
+                  />
+                  {typeof ageMin === "number" && typeof ageMax === "number" && (
+                    <p className="text-xs text-muted">This role is open to applicants aged {ageMin} to {ageMax}.</p>
+                  )}
                 </div>
 
                 <div className="space-y-1">

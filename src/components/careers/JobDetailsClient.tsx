@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { MapPin, Briefcase, Clock, Calendar, ArrowLeft, ArrowRight, CheckCircle2 } from "lucide-react";
+import { MapPin, Briefcase, Clock, Calendar, ArrowLeft, ArrowRight, CheckCircle2, Users } from "lucide-react";
 import { useSession } from "@/lib/auth-client";
 import { ApplyModal } from "@/components/modals/ApplyModal";
 import { PageMotion } from "@/components/ui/PageMotion";
@@ -61,6 +61,11 @@ export function JobDetailsClient({ job }: { job: Job }) {
                 <span className="flex items-center gap-1.5 bg-background px-3 py-1.5 rounded-full border border-card-border">
                   <Clock className="w-3.5 h-3.5 text-accent" /> {job.type.replace("-", " ")}
                 </span>
+                {typeof job.ageMin === "number" && typeof job.ageMax === "number" && (
+                  <span className="flex items-center gap-1.5 bg-background px-3 py-1.5 rounded-full border border-card-border">
+                    <Users className="w-3.5 h-3.5 text-accent" /> Age {job.ageMin}-{job.ageMax}
+                  </span>
+                )}
               </div>
             </div>
             {session?.user?.role === "admin" ? (
@@ -110,6 +115,8 @@ export function JobDetailsClient({ job }: { job: Job }) {
           jobTitle={job.title}
           isOpen={isApplyModalOpen}
           onClose={() => setIsApplyModalOpen(false)}
+          ageMin={job.ageMin}
+          ageMax={job.ageMax}
         />
       </div>
     </PageMotion>

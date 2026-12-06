@@ -19,7 +19,7 @@ const INTERVIEW_STATUS_STYLES: Record<string, string> = {
   completed: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
 };
 
-type SortKey = "applicant" | "role" | "email" | "appliedAt" | "status" | "interview";
+type SortKey = "applicant" | "role" | "email" | "age" | "appliedAt" | "status" | "interview";
 type SortDirection = "asc" | "desc";
 
 function InterviewResultsModal({ interview, onClose }: { interview: Interview; onClose: () => void }) {
@@ -162,6 +162,7 @@ export default function AdminApplicationsPage() {
         case "applicant": return application.applicantName;
         case "role": return jobMap.get(application.jobId) || application.jobId;
         case "email": return application.email;
+        case "age": return application.applicantAge ?? 0;
         case "appliedAt": return new Date(application.appliedAt).getTime();
         case "status": return application.status;
         case "interview": {
@@ -230,6 +231,7 @@ export default function AdminApplicationsPage() {
                     ["Applicant", "applicant"],
                     ["Role", "role"],
                     ["Email", "email"],
+                    ["Age", "age"],
                     ["Applied On", "appliedAt"],
                     ["Status", "status"],
                   ] as const).map(([label, key]) => (
@@ -252,9 +254,9 @@ export default function AdminApplicationsPage() {
               </thead>
               <tbody className="divide-y divide-card-border">
                 {isLoading ? (
-                  <tr><td colSpan={8} className="px-5 py-10 text-center text-muted">Loading...</td></tr>
+                  <tr><td colSpan={9} className="px-5 py-10 text-center text-muted">Loading...</td></tr>
                 ) : sortedApplications.length === 0 ? (
-                  <tr><td colSpan={8} className="px-5 py-16 text-center text-muted">No applications found.</td></tr>
+                  <tr><td colSpan={9} className="px-5 py-16 text-center text-muted">No applications found.</td></tr>
                 ) : sortedApplications.map(app => {
                   const iv = interviewMap.get(app._id);
                   return (
@@ -264,6 +266,7 @@ export default function AdminApplicationsPage() {
                       </td>
                       <td className="px-5 py-3 text-muted text-xs">{jobMap.get(app.jobId) || app.jobId}</td>
                       <td className="px-5 py-3 text-muted">{app.email}</td>
+                      <td className="px-5 py-3 text-muted">{app.applicantAge ?? "-"}</td>
                       <td className="px-5 py-3 text-muted">{new Date(app.appliedAt).toLocaleDateString()}</td>
                       <td className="px-5 py-3">
                         <span className={`px-2.5 py-1 rounded-full text-[10px] font-medium uppercase tracking-widest ${STATUS_STYLES[app.status] || ""}`}>{app.status}</span>

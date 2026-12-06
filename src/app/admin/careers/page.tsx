@@ -8,7 +8,7 @@ import { getToken } from "@/lib/auth-client";
 import { fetchCareersAdmin, createJob, updateJob, deleteJob, type Job } from "@/lib/api";
 import { QUERY_KEYS } from "@/lib/queryKeys";
 
-const EMPTY: Partial<Job> = { title: "", department: "", location: "", type: "full-time", description: "", requirements: [], status: "open" };
+const EMPTY: Partial<Job> = { title: "", department: "", location: "", type: "full-time", description: "", requirements: [], ageMin: 18, ageMax: 35, status: "open" };
 
 export default function AdminCareersPage() {
   const qc = useQueryClient();
@@ -25,6 +25,10 @@ export default function AdminCareersPage() {
 
   const saveMutation = useMutation({
     mutationFn: async (job: Partial<Job>) => {
+      const { ageMin, ageMax } = job;
+      if (typeof ageMin !== "number" || typeof ageMax !== "number") throw new Error("Please enter both minimum and maximum age.");
+      if (ageMin < 14 || ageMax > 70) throw new Error("Age range must be between 14 and 70.");
+      if (ageMin > ageMax) throw new Error("Minimum age cannot be greater than maximum age.");
       const payload = { ...job, requirements: reqRaw.split("\n").map(s => s.trim()).filter(Boolean) };
       return withToken(t => job._id ? updateJob(job._id!, payload, t) : createJob(payload, t));
     },
@@ -70,17 +74,18 @@ export default function AdminCareersPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead className="bg-card border-b border-card-border">
-              <tr>{["Title", "Department", "Location", "Type", "Status", "Actions"].map(h => <th key={h} className="px-5 py-3.5 font-medium uppercase tracking-widest text-xs text-muted">{h}</th>)}</tr>
+              <tr>{["Title", "Department", "Location", "Type", "Age Range", "Status", "Actions"].map(h => <th key={h} className="px-5 py-3.5 font-medium uppercase tracking-widest text-xs text-muted">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-card-border">
               {isLoading ? (
-                <tr><td colSpan={6} className="px-5 py-10 text-center text-muted">Loading...</td></tr>
+                <tr><td colSpan={7} className="px-5 py-10 text-center text-muted">Loading...</td></tr>
               ) : data?.jobs.map(job => (
                 <tr key={job._id} className="hover:bg-foreground/5 transition-colors">
                   <td className="px-5 py-3 font-medium max-w-[180px] truncate">{job.title}</td>
                   <td className="px-5 py-3 text-muted">{job.department}</td>
                   <td className="px-5 py-3 text-muted">{job.location}</td>
                   <td className="px-5 py-3 text-muted capitalize">{job.type.replace("-", " ")}</td>
+                  <td className="px-5 py-3 text-muted">{typeof job.ageMin === "number" && typeof job.ageMax === "number" ? `${job.ageMin}-${job.ageMax}` : "Not set"}</td>
                   <td className="px-5 py-3">
                     <span className={`px-2 py-1 rounded-full text-[10px] font-medium uppercase tracking-widest ${job.status === "open" ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200" : "bg-neutral-200 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200"}`}>{job.status}</span>
                   </td>
@@ -119,6 +124,16 @@ export default function AdminCareersPage() {
                 <select value={j.type || "full-time"} onChange={e => setField("type", e.target.value)} className="w-full px-4 py-2.5 bg-card border border-card-border rounded-sm text-sm focus:outline-none">
                   {["full-time", "part-time", "internship", "contract"].map(t => <option key={t} value={t}>{t.replace("-", " ")}</option>)}
                 </select>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="text-xs uppercase tracking-widest font-medium text-muted">Min Age</label>
+                  <input type="number" min={14} max={70} value={j.ageMin ?? ""} onChange={e => setField("ageMin", e.target.value === "" ? undefined : Number(e.target.value))} className="w-full px-4 py-2.5 bg-card border border-card-border rounded-sm text-sm focus:outline-none focus:border-foreground" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs uppercase tracking-widest font-medium text-muted">Max Age</label>
+                  <input type="number" min={14} max={70} value={j.ageMax ?? ""} onChange={e => setField("ageMax", e.target.value === "" ? undefined : Number(e.target.value))} className="w-full px-4 py-2.5 bg-card border border-card-border rounded-sm text-sm focus:outline-none focus:border-foreground" />
+                </div>
               </div>
               <div className="space-y-1">
                 <label className="text-xs uppercase tracking-widest font-medium text-muted">Description</label>
